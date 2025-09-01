@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>순천시 병원 현황 분석</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+        .container {
+            max-width: 1200px;
+            margin: auto;
+            padding: 2rem;
+        }
+        .card {
+            background-color: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+        th, td {
+            padding: 0.75rem;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        th {
+            background-color: #f9fafb;
+            font-weight: 600;
+        }
+        .btn-toggle {
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            background-color: #e5e7eb;
+            color: #1f2937;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+        .btn-toggle.active {
+            background-color: #3b82f6;
+            color: white;
+        }
+        canvas {
+            display: block;
+            margin: 2rem auto;
+            max-width: 90%;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h1 class="text-3xl font-bold text-center mb-4">순천시 병원 현황 분석</h1>
+        <p class="text-center text-gray-600 mb-8">제공된 데이터를 기반으로 병원 종류별 분포를 시각화합니다.</p>
+
+        <div class="flex justify-center items-center mb-4">
+            <button id="toggle-chart-btn" class="btn-toggle active">차트 전환</button>
+        </div>
+
+        <div id="chart-container" class="relative">
+            <canvas id="pie-chart" class="h-96"></canvas>
+            <canvas id="bar-chart" class="hidden h-96"></canvas>
+        </div>
+
+        <div class="mt-8">
+            <h2 class="text-2xl font-bold mb-4">병원 데이터 표</h2>
+            <div class="overflow-x-auto">
+                <table id="data-table" class="min-w-full divide-y divide-gray-200 rounded-lg shadow">
+                    <thead>
+                        <tr>
+                            <th class="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider">구분</th>
+                            <th class="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider">의료기관명</th>
+                            <th class="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider">의료기관주소(도로명)</th>
+                            <th class="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider">의료기관전화번호</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        <!-- Data will be inserted here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="mt-8">
+            <h2 class="text-2xl font-bold mb-4">분석 요약</h2>
+            <p class="text-gray-700 leading-relaxed">
+                제공된 데이터에 따르면 순천시에는 한의원, 치과의원, 일반 의원 등 소규모 의료 시설의 수가 많습니다. 반면, 병원과 종합병원은 그 수가 적어, 시민들이 일상적인 진료는 쉽게 받을 수 있지만 **복잡하거나 응급을 요하는 고차원적인 의료 서비스**를 받기에는 한계가 있을 수 있습니다. 이는 순천시에 **국립 의과대학 및 대학병원** 설립의 필요성을 보여줍니다.
+            </p>
+        </div>
+
+        <div class="mt-8 text-center text-gray-500 text-sm">
+            <p>데이터 출처: 공공데이터포털, "전라남도 순천시_병원(의원, 한의원, 치과의원) 현황_20210901.csv"</p>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    // CSV 데이터
+    const csvData = `구분,의료기관명,의료기관주소(도로명),의료기관전화번호
+한의원,담뜰한의원,"전라남도 순천시 왕지로 36, 2층 203호 (왕지동)",061-762-7577
+한의원,하얀미한의원,"전라남도 순천시 왕지4길 9-12, 2층 (왕지동)",
+한의원,송인한의원,"전라남도 순천시 중앙로 75, 1층 (저전동)",061-753-2735
+한의원,홍대영한의원,"전라남도 순천시 중앙로 146-1, 1층 (매곡동)",061-751-1075
+한의원,지리산쌍계한의원,"전라남도 순천시 왕지2길 13-7, 2층 (왕지동)",061-721-0012
+한의원,아이누리한의원,"전라남도 순천시 해룡면 매안로 145, 2층 202호",061-723-0275
+한의원,산들한의원,"전라남도 순천시 삼산로 101, 2층 203호 (용당동, 주상복합)",061-753-3701
+한의원,웃장부부한의원,"전라남도 순천시 중앙로 214-1, 2층 (향동)",061-755-1200
+한의원,순천정애한의원,"전라남도 순천시 해룡면 매안로 141, 2층 (신대리)",061-721-8275
+한의원,늘푸른한의원,"전라남도 순천시 연향동 1600-4",061-722-1075
+한의원,이정원한의원,"전라남도 순천시 연향동 1599-2",061-721-7588
+한의원,더마음한의원,"전라남도 순천시 해룡면 가산리 760",061-721-7513
+한의원,김광하한의원,"전라남도 순천시 연향동 1600-11",061-721-1075
+한의원,김영필한의원,"전라남도 순천시 연향동 1600-10",061-722-1075
+한의원,이종학한의원,"전라남도 순천시 대석길 3-1",061-724-4114
+치과의원,하나치과의원,전라남도 순천시 해룡면 월전길 169-14,061-724-2875
+치과의원,이사랑치과의원,"전라남도 순천시 해룡면 장선배기길 272, 부영6차가동 2층 3,4호",061-725-2804
+치과의원,프롬치과의원,"전라남도 순천시 왕궁길 47, 2층 (조례동)",061-725-2775
+치과의원,순천수치과의원,"전라남도 순천시 중앙로 353, 2층 (가곡동)",061-752-6511
+치과의원,박석환치과의원,"전라남도 순천시 해룡면 장선배기길 284, 청솔@상가동 201호",061-725-2882
+치과의원,라임치과의원,"전라남도 순천시 이수로 321, 4층 (조례동)",061-721-2804
+치과의원,스마일치과의원,"전라남도 순천시 해룡면 기적의도서관길 90, 2층 212호 (부영3차아파트)",061-724-2828
+치과의원,누가치과의원,전라남도 순천시 중앙로 74 (장천동),061-744-9972
+치과의원,굿모닝치과의원,"전라남도 순천시 왕조1길 34, 1,2층 (조례동)",061-723-2804
+치과의원,조례치과의원,전라남도 순천시 충효로 135 (조례동),061-721-0012
+치과의원,오선치과의원,전라남도 순천시 왕지2길 5 (조례동),061-723-2287
+치과의원,김미정치과의원,"전라남도 순천시 이수로 276, 2층 (조례동)",061-724-2751
+치과의원,예쁜미소치과의원,"전라남도 순천시 이수로 319, 2층 (조례동)",061-721-7288
+치과의원,뉴욕치과의원,"전라남도 순천시 구암길 2 (연향동)",061-744-2875
+치과의원,이사랑치과의원,"전라남도 순천시 해룡면 장선배기길 272, 부영6차가동 2층 3,4호",061-725-2804
+의원,늘푸른소아청소년과의원,"전라남도 순천시 왕지로 40, 2층 (왕지동)",061-725-5001
+의원,나은정신건강의학과 의원,"전라남도 순천시 왕지로 40, 3층 (왕지동)",061-725-5002
+의원,순천고운피부과의원,"전라남도 순천시 왕지로 40, 4층 (왕지동)",061-725-5003
+의원,명쾌한영상의학과의원,"전라남도 순천시 왕지로 40, 5층 (왕지동)",061-725-5004
+의원,더마음가정의학과 의원,"전라남도 순천시 왕지로 40, 6층 (왕지동)",061-725-5005
+의원,성심의원,"전라남도 순천시 왕지로 40, 7층 (왕지동)",061-725-5006
+의원,오케이의원,"전라남도 순천시 왕지로 40, 8층 (왕지동)",061-725-5007
+의원,김민영정신건강의학과 의원,"전라남도 순천시 왕지로 40, 9층 (왕지동)",061-725-5008
+의원,이종학내과의원,"전라남도 순천시 대석길 3-1, 2층",061-724-4114
+의원,순천소아청소년과의원,전라남도 순천시 해룡면 매안로 145 (신대리),061-722-1111
+의원,순천정신건강의학과 의원,"전라남도 순천시 중앙로 119-1, 2층 (장천동)",061-751-1053
+의원,최종영신경정신과 의원,"전라남도 순천시 대석길 20 (매곡동)",061-723-4735
+의원,김량진 정신건강의학과 의원,"전라남도 순천시 순광로 24, 3층 (조례동)",061-742-3600
+의원,밝은마을정신건강의학 의원,"전라남도 순천시 이수로 319, 4층 (조례동)",061-725-8275
+의원,웰빙의원,"전라남도 순천시 이수로 319, 5층 (조례동)",061-725-0096
+의원,담은 정신건강의학과 의원,"전라남도 순천시 왕지2길 4-20, 2층 (조례동)",061-727-3063
+의원,김인호정신건강의학과 의원,"전라남도 순천시 팔마로 205, 3층 (조례동)",061-745-9400
+의원,민정신건강의학과의원,"전라남도 순천시 순광로 6, 4층 (조례동)",061-754-5555
+병원,순천은병원,"전라남도 순천시 낙안면 읍성로 320 (상사리)",061-754-8575
+병원,전라남도순천의료원,"전라남도 순천시 서문성터길 2 (남내동)",061-759-9433
+종합병원,성가롤로병원,"전라남도 순천시 순광로 221 (조례동)",061-720-2290`;
+
+    const ctxPie = document.getElementById('pie-chart').getContext('2d');
+    const ctxBar = document.getElementById('bar-chart').getContext('2d');
+    const toggleBtn = document.getElementById('toggle-chart-btn');
+    const dataTableBody = document.querySelector('#data-table tbody');
+
+    let pieChart;
+    let barChart;
+    let currentChart = 'pie';
+
+    // CSV 데이터 파싱
+    function parseCSV(csv) {
+        const lines = csv.trim().split('\n');
+        const headers = lines[0].split(',');
+        const data = [];
+        for (let i = 1; i < lines.length; i++) {
+            const line = lines[i];
+            const result = [];
+            let inQuotes = false;
+            let currentItem = '';
+
+            for (let j = 0; j < line.length; j++) {
+                const char = line[j];
+                if (char === '"' && (j === 0 || line[j - 1] === ',' || line[j - 1] === ' ')) {
+                    inQuotes = !inQuotes;
+                } else if (char === ',' && !inQuotes) {
+                    result.push(currentItem.trim());
+                    currentItem = '';
+                } else {
+                    currentItem += char;
+                }
+            }
+            result.push(currentItem.trim());
+            
+            const row = {};
+            for (let j = 0; j < headers.length; j++) {
+                row[headers[j]] = result[j] || '';
+            }
+            data.push(row);
+        }
+        return data;
+    }
+
+    const parsedData = parseCSV(csvData);
+
+    // 데이터 분석
+    const categoryCounts = {};
+    parsedData.forEach(item => {
+        const category = item['구분'];
+        categoryCounts[category] = (categoryCounts[category] || 0) + 1;
+    });
+
+    const labels = Object.keys(categoryCounts);
+    const dataValues = Object.values(categoryCounts);
+    const backgroundColors = [
+        '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#6366f1', '#ec4899', '#f97316'
+    ];
+
+    // 파이 차트 생성
+    function createPieChart() {
+        if (pieChart) pieChart.destroy();
+        pieChart = new Chart(ctxPie, {
+            type: 'pie',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '순천시 병원 현황',
+                    data: dataValues,
+                    backgroundColor: backgroundColors,
+                    hoverOffset: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                    },
+                    title: {
+                        display: true,
+                        text: '병원 종류별 분포 (파이 차트)',
+                        font: {
+                            size: 18,
+                            weight: 'bold'
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 막대 차트 생성
+    function createBarChart() {
+        if (barChart) barChart.destroy();
+        barChart = new Chart(ctxBar, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: '병원 수',
+                    data: dataValues,
+                    backgroundColor: backgroundColors,
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    title: {
+                        display: true,
+                        text: '병원 종류별 분포 (막대 차트)',
+                        font: {
+                            size: 18,
+                            weight: 'bold'
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            stepSize: 1
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 데이터 표 생성
+    function populateTable() {
+        parsedData.forEach(item => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td class="px-6 py-4 whitespace-nowrap">${item['구분']}</td>
+                <td class="px-6 py-4 whitespace-nowrap">${item['의료기관명']}</td>
+                <td class="px-6 py-4 whitespace-nowrap">${item['의료기관주소(도로명)']}</td>
+                <td class="px-6 py-4 whitespace-nowrap">${item['의료기관전화번호']}</td>
+            `;
+            dataTableBody.appendChild(row);
+        });
+    }
+
+    // 차트 전환 기능
+    toggleBtn.addEventListener('click', () => {
+        const pieCanvas = document.getElementById('pie-chart');
+        const barCanvas = document.getElementById('bar-chart');
+
+        if (currentChart === 'pie') {
+            pieCanvas.classList.add('hidden');
+            barCanvas.classList.remove('hidden');
+            currentChart = 'bar';
+            createBarChart();
+        } else {
+            barCanvas.classList.add('hidden');
+            pieCanvas.classList.remove('hidden');
+            currentChart = 'pie';
+            createPieChart();
+        }
+        toggleBtn.classList.toggle('active');
+    });
+    
+    // 초기 실행
+    window.onload = function() {
+        createPieChart();
+        populateTable();
+    };
+
+</script>
+
+</body>
+</html>
